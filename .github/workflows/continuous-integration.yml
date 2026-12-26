@@ -7,14 +7,18 @@ on:
   pull_request:
 
 jobs:
-  Linting:
-    name: Linting
+  checks:
+    name: Lint, test and build
     runs-on: ubuntu-latest
+    outputs:
+      coverage: ${{ steps.coverage.outcome }}
     steps:
       - name: Checkout Project
         uses: actions/checkout@v7
-      - name: Add problem matcher
-        run: echo "::add-matcher::.github/problemMatchers/eslint.json"
+      - name: Add problem matchers
+        run: |
+          echo "::add-matcher::.github/problemMatchers/eslint.json"
+          echo "::add-matcher::.github/problemMatchers/tsc.json"
       - name: Use Node.js
         uses: actions/setup-node@v7
         with:
@@ -22,54 +26,29 @@ jobs:
           cache: yarn
           registry-url: https://registry.npmjs.org/
       - name: Install Dependencies
-        run: yarn --immutable
-      - name: Run ESLint
-        run: yarn lint --fix=false
-
-  Testing:
-    name: Unit Tests
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout Project
-        uses: actions/checkout@v7
-      - name: Use Node.js
-        uses: actions/setup-node@v7
-        with:
-          node-version-file: .nvmrc
-          cache: yarn
-          registry-url: https://registry.npmjs.org/
-      - name: Install Dependencies
+        id: install
         run: yarn --immutable
       - name: Run tests
+        id: test
         run: yarn test --coverage
       - name: Store code coverage report
+        id: coverage
+        if: ${{ !cancelled() && steps.test.outcome == 'success' }}
         uses: actions/upload-artifact@v7
         with:
           name: coverage
           path: coverage/
-
-  Building:
-    name: Compile source code
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout Project
-        uses: actions/checkout@v7
-      - name: Add problem matcher
-        run: echo "::add-matcher::.github/problemMatchers/tsc.json"
-      - name: Use Node.js
-        uses: actions/setup-node@v7
-        with:
-          node-version-file: .nvmrc
-          cache: yarn
-          registry-url: https://registry.npmjs.org/
-      - name: Install Dependencies
-        run: yarn --immutable
       - name: Build Code
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: yarn build
+      - name: Run ESLint
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: yarn lint --fix=false
 
   Upload_Coverage_Report:
     name: Upload coverage report to codecov
-    needs: Testing
+    needs: checks
+    if: ${{ !cancelled() && needs.checks.outputs.coverage == 'success' }}
     runs-on: ubuntu-latest
     steps:
       - name: Checkout Project
